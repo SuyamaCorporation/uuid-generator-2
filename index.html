@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UUID Generator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-in-up { animation: fadeInUp 0.35s ease-out both; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 12px rgba(217, 70, 239, 0.3); }
+  50% { box-shadow: 0 0 24px rgba(217, 70, 239, 0.6); }
+}
+.glow-btn { animation: glow 2.5s ease-in-out infinite; }
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-violet-950 via-violet-900 to-fuchsia-950 text-fuchsia-50">
+<main class="max-w-4xl mx-auto p-6">
+  <header class="mb-6 text-center">
+    <h1 class="text-4xl font-bold bg-gradient-to-r from-fuchsia-300 to-violet-300 bg-clip-text text-transparent">
+      UUID Generator
+    </h1>
+    <p class="text-fuchsia-200/70 text-sm mt-2">crypto.randomUUID 由来 v4 + 簡易 v7</p>
+  </header>
+
+  <section class="bg-violet-950/60 backdrop-blur ring-1 ring-fuchsia-500/30 rounded-xl p-5 mb-5">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div>
+        <label for="version" class="block text-xs text-fuchsia-200 mb-1">バージョン</label>
+        <select id="version" aria-label="UUIDバージョン"
+          class="w-full bg-violet-950 border border-fuchsia-500/40 rounded-lg p-2 focus:ring-2 focus:ring-fuchsia-400">
+          <option value="v4">v4 (ランダム)</option>
+          <option value="v7">v7 (時刻順序)</option>
+        </select>
+      </div>
+      <div>
+        <label for="count" class="block text-xs text-fuchsia-200 mb-1">個数</label>
+        <select id="count" aria-label="生成個数"
+          class="w-full bg-violet-950 border border-fuchsia-500/40 rounded-lg p-2 focus:ring-2 focus:ring-fuchsia-400">
+          <option value="1">1</option>
+          <option value="10" selected>10</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+      <div>
+        <label for="hyphen" class="block text-xs text-fuchsia-200 mb-1">ハイフン</label>
+        <select id="hyphen" aria-label="ハイフン形式"
+          class="w-full bg-violet-950 border border-fuchsia-500/40 rounded-lg p-2 focus:ring-2 focus:ring-fuchsia-400">
+          <option value="on">あり</option>
+          <option value="off">なし</option>
+        </select>
+      </div>
+      <div>
+        <label for="case" class="block text-xs text-fuchsia-200 mb-1">大小</label>
+        <select id="case" aria-label="大小文字"
+          class="w-full bg-violet-950 border border-fuchsia-500/40 rounded-lg p-2 focus:ring-2 focus:ring-fuchsia-400">
+          <option value="lower">小文字</option>
+          <option value="upper">大文字</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-5">
+      <button id="generate-btn" aria-label="UUID生成"
+        class="px-6 py-3 bg-gradient-to-r from-fuchsia-500 to-violet-500 hover:from-fuchsia-400 hover:to-violet-400 text-white font-bold rounded-lg focus:ring-2 focus:ring-fuchsia-300 transition glow-btn">
+        生成する
+      </button>
+      <button id="copy-all-btn" aria-label="全件コピー"
+        class="px-4 py-3 bg-violet-800/60 hover:bg-violet-700/70 border border-fuchsia-500/30 rounded-lg focus:ring-2 focus:ring-fuchsia-400 transition">
+        全件コピー
+      </button>
+      <button id="clear-btn" aria-label="クリア"
+        class="px-4 py-3 bg-violet-900/50 hover:bg-violet-800/60 border border-violet-700 rounded-lg focus:ring-2 focus:ring-violet-400 transition">
+        クリア
+      </button>
+    </div>
+  </section>
+
+  <section class="bg-violet-950/60 backdrop-blur ring-1 ring-fuchsia-500/30 rounded-xl p-5 mb-5">
+    <h2 class="text-lg font-semibold text-fuchsia-200 mb-3">結果</h2>
+    <div id="output" aria-live="polite" aria-label="UUID結果一覧"
+      class="space-y-1 max-h-[420px] overflow-y-auto font-mono text-sm">
+      <p class="text-fuchsia-300/50 text-center py-6">「生成する」ボタンで UUID を出力</p>
+    </div>
+  </section>
+
+  <section class="bg-violet-950/40 ring-1 ring-violet-700/40 rounded-xl p-4">
+    <h2 class="text-sm font-semibold text-fuchsia-200/80 mb-2">直近の設定履歴（最大5件）</h2>
+    <ul id="history" aria-label="設定履歴" class="text-xs text-fuchsia-200/60 space-y-1"></ul>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"
+    class="fixed bottom-6 right-6 bg-fuchsia-500 text-white px-4 py-2 rounded-lg shadow-lg opacity-0 transition-opacity pointer-events-none">
+    コピーしました
+  </div>
+
+  <footer class="mt-8 text-center text-xs text-fuchsia-300/40">
+    UUID Generator v1.0 · ブラウザ内完結
+  </footer>
+</main>
+
+<script>
+(function() {
+  'use strict';
+  const KEY_HIST = 'uuid-generator:history';
+
+  const $ = (id) => document.getElementById(id);
+  const versionEl = $('version');
+  const countEl = $('count');
+  const hyphenEl = $('hyphen');
+  const caseEl = $('case');
+  const outputEl = $('output');
+  const historyEl = $('history');
+  const toastEl = $('toast');
+
+  function uuidV4() {
+    if (crypto && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    // fallback
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+  }
+
+  function uuidV7() {
+    const ts = BigInt(Date.now());
+    const bytes = new Uint8Array(16);
+    // 48bit timestamp
+    bytes[0] = Number((ts >> 40n) & 0xffn);
+    bytes[1] = Number((ts >> 32n) & 0xffn);
+    bytes[2] = Number((ts >> 24n) & 0xffn);
+    bytes[3] = Number((ts >> 16n) & 0xffn);
+    bytes[4] = Number((ts >> 8n) & 0xffn);
+    bytes[5] = Number(ts & 0xffn);
+    // random
+    const rnd = new Uint8Array(10);
+    crypto.getRandomValues(rnd);
+    for (let i = 0; i < 10; i++) bytes[6 + i] = rnd[i];
+    bytes[6] = (bytes[6] & 0x0f) | 0x70;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+  }
+
+  function formatUuid(u, hyphen, casing) {
+    let r = u;
+    if (hyphen === 'off') r = r.replace(/-/g, '');
+    if (casing === 'upper') r = r.toUpperCase();
+    return r;
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.opacity = '1';
+    setTimeout(() => { toastEl.style.opacity = '0'; }, 1600);
+  }
+
+  let currentList = [];
+
+  function doGenerate() {
+    const ver = versionEl.value;
+    const n = parseInt(countEl.value, 10);
+    const hyphen = hyphenEl.value;
+    const casing = caseEl.value;
+
+    currentList = [];
+    for (let i = 0; i < n; i++) {
+      const raw = ver === 'v7' ? uuidV7() : uuidV4();
+      currentList.push(formatUuid(raw, hyphen, casing));
+    }
+
+    outputEl.innerHTML = '';
+    currentList.forEach((u, i) => {
+      const row = document.createElement('div');
+      row.className = 'fade-in-up flex items-center justify-between bg-violet-900/50 hover:bg-violet-800/60 rounded-md px-3 py-1.5 border border-violet-700/40';
+      row.style.animationDelay = `${Math.min(i * 8, 200)}ms`;
+
+      const code = document.createElement('code');
+      code.className = 'text-fuchsia-100 break-all';
+      code.textContent = u;
+      row.appendChild(code);
+
+      const btn = document.createElement('button');
+      btn.setAttribute('aria-label', '個別コピー ' + (i+1));
+      btn.className = 'ml-2 px-2 py-0.5 text-xs bg-fuchsia-600/40 hover:bg-fuchsia-500/60 border border-fuchsia-400/30 rounded focus:ring-2 focus:ring-fuchsia-300 transition shrink-0';
+      btn.textContent = 'コピー';
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(u);
+          showToast('コピーしました');
+        } catch (e) {
+          showToast('コピー失敗');
+        }
+      });
+      row.appendChild(btn);
+      outputEl.appendChild(row);
+    });
+
+    addHistory({ ver, n, hyphen, casing, at: new Date().toISOString() });
+  }
+
+  function addHistory(entry) {
+    let hist = [];
+    try { hist = JSON.parse(localStorage.getItem(KEY_HIST) || '[]'); } catch (e) {}
+    hist.unshift(entry);
+    hist = hist.slice(0, 5);
+    try { localStorage.setItem(KEY_HIST, JSON.stringify(hist)); } catch (e) {}
+    renderHistory(hist);
+  }
+
+  function renderHistory(hist) {
+    historyEl.innerHTML = '';
+    if (!hist.length) {
+      const li = document.createElement('li');
+      li.className = 'text-fuchsia-300/40';
+      li.textContent = '(履歴なし)';
+      historyEl.appendChild(li);
+      return;
+    }
+    hist.forEach(h => {
+      const li = document.createElement('li');
+      const t = new Date(h.at);
+      const ts = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+      li.textContent = `${ts} · ${h.ver} × ${h.n} · ${h.hyphen === 'on' ? 'ハイフン有' : 'ハイフン無'} · ${h.casing === 'upper' ? '大文字' : '小文字'}`;
+      historyEl.appendChild(li);
+    });
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY_HIST) || '[]');
+    renderHistory(saved);
+    if (saved.length) {
+      versionEl.value = saved[0].ver;
+      countEl.value = saved[0].n;
+      hyphenEl.value = saved[0].hyphen;
+      caseEl.value = saved[0].casing;
+    }
+  } catch (e) { renderHistory([]); }
+
+  $('generate-btn').addEventListener('click', doGenerate);
+  $('copy-all-btn').addEventListener('click', async () => {
+    if (!currentList.length) { showToast('まず生成してください'); return; }
+    try {
+      await navigator.clipboard.writeText(currentList.join('\n'));
+      showToast(currentList.length + '件コピー');
+    } catch (e) { showToast('失敗'); }
+  });
+  $('clear-btn').addEventListener('click', () => {
+    currentList = [];
+    outputEl.innerHTML = '<p class="text-fuchsia-300/50 text-center py-6">「生成する」ボタンで UUID を出力</p>';
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      doGenerate();
+    }
+  });
+})();
+</script>
+</body>
+</html>
